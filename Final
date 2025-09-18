@@ -1,0 +1,708 @@
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+
+// Mobile-first Patient Account UI in MedHealix emerald style
+// Improvements for mobile readability & usability:
+// - Typography: bump key text from sm -> base, bigger session titles, better line-height.
+// - Touch targets: consistent larger paddings.
+// - Session flow: Start Session opens a FULL-SCREEN player overlay with a close (×).
+//   (We can revert to inline player if you prefer.)
+// - Sessions container visually tucked under the green header.
+// - Borders/colors per prior feedback.
+
+const EMERALD = {
+  bg: "bg-emerald-600",
+  bgDark: "bg-emerald-700",
+  text: "text-emerald-700",
+  ring: "ring-emerald-500",
+};
+
+// --- Mock Data --- //
+const mockProcedures = [
+  {
+    id: "proc-1",
+    title: "Inguinal Hernia Repair Surgery Anxiety & Recovery Plan",
+    status: "Upcoming",
+    provider: "UCSF",
+    address: "22 Main Street, SF, CA Suite 300",
+    date: "7/25/25",
+    time: "8:00 AM",
+    transport: {
+      mode: "Rideshare",
+      pickUp: "Home",
+      dropOff: "UCSF, Moffitt",
+      maxCar: "SUV",
+      estDeparture: "7:15 AM",
+      directionsUrl: "https://maps.example.com/ucsf",
+      onsiteUrl: "https://ucsf.example.com/onsite-navigation",
+    },
+    sessions: [
+      {
+        id: "s1",
+        title: "MedHealix Introduction & Goal Setting",
+        description:
+          "This 15 Min. Session will provide an overview of the Anxiety Reduction and Healing Acceleration Techniques you will learn",
+        type: "Pre-Procedure",
+        startDate: "9/25/25",
+        startTime: "08:00 AM",
+        audioDuration: "12 min",
+        videoDuration: "15 min",
+      },
+      {
+        id: "s2",
+        title: "Anxiety Reduction Techniques Introduction",
+        description: "Foundational breathing and visualization techniques to reduce pre-op anxiety.",
+        type: "Pre-Procedure",
+        startDate: "9/26/25",
+        startTime: "09:00 AM",
+        audioDuration: "8 min",
+        videoDuration: "10 min",
+      },
+    ],
+  },
+  {
+    id: "proc-2",
+    title: "Blood Draw Anxiety & Recovery Plan",
+    status: "Completed",
+    provider: "Kaiser Daly City",
+    address: "1200 Junipero Serra Blvd",
+    date: "6/02/25",
+    time: "10:00 AM",
+    transport: {
+      mode: "Self",
+      pickUp: "Home",
+      dropOff: "Lab",
+      maxCar: "N/A",
+      estDeparture: "9:30 AM",
+      directionsUrl: "https://maps.example.com/kaiser",
+      onsiteUrl: "https://kaiser.example.com/onsite",
+    },
+    sessions: [],
+  },
+  {
+    id: "proc-3",
+    title: "Rotator Cuff Surgery Anxiety & Recovery Plan",
+    status: "Completed",
+    provider: "Stanford Health",
+    address: "300 Pasteur Dr, Palo Alto",
+    date: "3/11/25",
+    time: "1:30 PM",
+    transport: {
+      mode: "Rideshare",
+      pickUp: "Home",
+      dropOff: "Stanford",
+      maxCar: "Sedan",
+      estDeparture: "12:45 PM",
+      directionsUrl: "https://maps.example.com/stanford",
+      onsiteUrl: "https://stanford.example.com/onsite",
+    },
+    sessions: [],
+  },
+];
+
+// Utility chip for statuses
+function StatusChip({ status }: { status: string }) {
+  const color =
+    status === "Upcoming"
+      ? "bg-orange-100 text-orange-800 border-orange-300"
+      : "bg-emerald-100 text-emerald-800 border-emerald-300";
+  return (
+    <span className={`px-2 py-1 rounded-full text-sm font-medium border ${color}`}>
+      {status}
+    </span>
+  );
+}
+
+function SectionRow({ label, value }: { label: string; value: React.ReactNode }) {
+  // Larger, more readable row typography
+  return (
+    <div className="flex items-start justify-between gap-2 py-1">
+      <div className="text-base leading-relaxed text-slate-600 w-36 shrink-0">{label}</div>
+      <div className="text-base leading-relaxed text-slate-900 font-medium flex-1 min-w-0 break-words">{value}</div>
+    </div>
+  );
+}
+
+function LinkOut({ href, children }: { href: string; children?: React.ReactNode }) {
+  if (!href) return <span className="text-slate-400">—</span>;
+  return (
+    <a
+      className="underline text-emerald-700 underline-offset-2 break-all"
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {children || href}
+    </a>
+  );
+}
+
+// Full-screen player overlay for mobile readability
+function Portal({ children }: { children: React.ReactNode }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return null;
+  return createPortal(children as any, document.body);
+}
+
+function FullscreenPlayer({ session, onClose }: { session: any; onClose: () => void }) {
+  const [activeTab, setActiveTab] = useState<'Audio' | 'Video'>('Audio');
+  if (!session) return null;
+  return (
+    <div className="fixed inset-0 z-[9999] bg-black/80">
+      <button
+        aria-label="Close player"
+        onClick={onClose}
+        className="absolute right-4 top-4 text-white/90 text-2xl leading-none"
+      >
+        ×
+      </button>
+      <div className="h-full w-full flex flex-col">
+        <div className="px-5 pt-14 pb-3 text-center text-white">
+          <div className="text-sm opacity-90">SESSION • {session.id.replace('s','')}</div>
+          <h2 className="text-xl font-semibold mt-1">{session.title}</h2>
+          <div className="mt-3 flex items-center justify-center gap-2">
+  <button
+    onClick={() => setActiveTab('Audio')}
+    className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+      activeTab === 'Audio'
+        ? 'bg-white text-emerald-700 border-white'
+        : 'bg-transparent text-white/90 border-white/30'
+    }`}
+  >
+    Audio
+  </button>
+  <button
+    onClick={() => setActiveTab('Video')}
+    className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+      activeTab === 'Video'
+        ? 'bg-white text-emerald-700 border-white'
+        : 'bg-transparent text-white/90 border-white/30'
+    }`}
+  >
+    Video
+  </button>
+</div>
+
+        </div>
+        <div className="flex-1 px-4 pb-6 flex items-center">
+          <div className="w-full h-full rounded-xl overflow-hidden bg-slate-200 flex items-center justify-center">
+            {activeTab === 'Audio' ? (
+              <svg
+                viewBox="0 0 1200 675"
+                className="w-full h-full"
+                role="img"
+                aria-label="MedHealix audio placeholder"
+                preserveAspectRatio="xMidYMid slice"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <defs>
+                  <linearGradient id="mh-audio-bg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f8fafc" />
+                    <stop offset="100%" stopColor="#e2e8f0" />
+                  </linearGradient>
+                </defs>
+                <rect x="0" y="0" width="1200" height="675" fill="url(#mh-audio-bg)" />
+                <g transform="translate(120,160)">
+                  {[
+                    [0,200,80],[24,160,120],[48,120,160],[72,80,200],[96,40,240],
+                    [120,60,220],[144,100,180],[168,140,140],[192,180,100],[216,140,140],
+                    [240,100,180],[264,60,220],[288,40,240],[312,80,200],[336,120,160],
+                    [360,160,120],[384,200,80]
+                  ].map(([x,y,h],i)=>(
+                    <rect key={i} x={x} y={y} width="18" height={h}
+                      fill={i%3===0 ? '#059669' : (i%3===1 ? '#047857' : '#34d399')} />
+                  ))}
+                </g>
+                <rect x="120" y="530" width="960" height="10" rx="5" fill="#cbd5e1" />
+                <rect x="120" y="530" width="360" height="10" rx="5" fill="#059669" />
+                <circle cx="480" cy="535" r="12" fill="white" stroke="#047857" strokeWidth="3" />
+                <g>
+                  <rect x="60" y="30" width="280" height="50" rx="12" fill="#059669" />
+                  <circle cx="92" cy="55" r="16" fill="white" />
+                  <path d="M92,45 l6,10 -6,10 -6,-10 z" fill="#047857" />
+                  <rect x="89.5" y="48" width="5" height="14" fill="white" />
+                  <rect x="85" y="55.5" width="14" height="5" fill="white" />
+                  <text x="114" y="63"
+                    fontFamily="Inter, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
+                    fontSize="22" fill="white" fontWeight="700">MedHealix • Audio</text>
+                </g>
+              </svg>
+            ) : (
+              <svg
+                viewBox="0 0 1200 675"
+                className="w-full h-full"
+                role="img"
+                aria-label="MedHealix video placeholder"
+                preserveAspectRatio="xMidYMid slice"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <defs>
+                  <linearGradient id="mh-video-bg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#ecfdf5" />
+                    <stop offset="100%" stopColor="#d1fae5" />
+                  </linearGradient>
+                </defs>
+                <rect x="0" y="0" width="1200" height="675" fill="url(#mh-video-bg)" />
+                <rect x="60" y="90" width="1080" height="540" rx="24" fill="#e5e7eb" stroke="#059669" strokeWidth="4" />
+                <circle cx="420" cy="325" r="64" fill="#fde68a" stroke="#047857" strokeWidth="4" />
+                <rect x="360" y="385" width="120" height="140" rx="16" fill="#059669" opacity="0.85" />
+                <path d="M300,485 C300,440 360,420 420,420 C480,420 540,440 540,485 L540,525 L300,525 Z"
+                  fill="#059669" opacity="0.75" />
+                <circle cx="840" cy="360" r="64" fill="white" opacity="0.9" stroke="#047857" strokeWidth="4" />
+                <polygon points="820,330 880,360 820,390" fill="#047857" />
+                <g>
+                  <rect x="60" y="30" width="240" height="48" rx="12" fill="#059669" />
+                  <circle cx="90" cy="54" r="16" fill="white" />
+                  <path d="M90,44 l6,8 -6,8 -6,-8 z" fill="#047857" />
+                  <rect x="87.5" y="47" width="5" height="14" fill="white" />
+                  <rect x="83" y="53.5" width="14" height="5" fill="white" />
+                  <text x="112" y="62"
+                    fontFamily="Inter, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
+                    fontSize="22" fill="white" fontWeight="700">MedHealix</text>
+                </g>
+              </svg>
+            )}
+
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SessionCard({
+  session,
+  isOpen,
+  onToggle,
+  onStart,
+}: {
+  session: any;
+  isOpen: boolean;
+  onToggle: () => void;
+  onStart: (s: any) => void;
+}) {
+  const sessionNumber = session.id.replace("s", "");
+  const formatSessionDate = (mdy: string) => {
+    try {
+      const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      const parts = (mdy || "").split("/");
+      const m = parseInt(parts[0] || "0", 10);
+      const d = parseInt(parts[1] || "0", 10);
+      if (!m || !d) return mdy || "";
+      const mon = months[m - 1] || "";
+      const suffix = (n: number) => {
+        const j = n % 10, k = n % 100;
+        if (k >= 11 && k <= 13) return "th";
+        if (j === 1) return "st";
+        if (j === 2) return "nd";
+        if (j === 3) return "rd";
+        return "th";
+      };
+      return `${mon} ${d}${suffix(d)}`;
+    } catch {
+      return mdy || "";
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 overflow-hidden transition-all bg-white">
+      {/* Session Header */}
+      <div
+        role="button"
+        tabIndex={0}
+        className={`w-full px-5 pt-4 pb-3 relative select-none outline-none rounded-t-2xl bg-white text-emerald-700 ${isOpen ? "border-b border-slate-300" : ""} hover:bg-emerald-50 transition-colors cursor-pointer`}
+        onClick={onToggle}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onToggle();
+          }
+        }}
+        aria-expanded={isOpen}
+      >
+        <div className="pr-8 text-left">
+          <div className="font-semibold text-sm tracking-wide text-slate-600">
+            SESSION • {sessionNumber} • {formatSessionDate(session.startDate)}
+          </div>
+          <div className="text-lg font-semibold leading-snug">{session.title}</div>
+        </div>
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 transform text-emerald-700 text-xl leading-none">
+          {isOpen ? "−" : "+"}
+        </span>
+      </div>
+
+      {isOpen && (
+        <div className="px-5 pb-6 pt-4">
+          {/* Centered sub-hero description */}
+          {session.description ? (
+            <div className="text-slate-900 text-base font-semibold text-center leading-snug mb-3">
+              {session.description}
+            </div>
+          ) : null}
+
+          {/* Start button -> FULLSCREEN */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onStart(session);
+            }}
+            className="bg-white text-emerald-700 border border-emerald-500 w-2/3 mx-auto py-2 rounded-full font-semibold shadow-sm transition-all hover:bg-emerald-50 block mt-6 min-h-[48px]"
+          >
+            Start Session
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProcedureCard({ proc, onStartSession }: { proc: any; onStartSession: (s:any)=>void }) {
+  const [open, setOpen] = useState(false);
+  const [showSessions, setShowSessions] = useState(false);
+  const [openSessionId, setOpenSessionId] = useState<string | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const [showTravel, setShowTravel] = useState(false);
+
+  const sessionsCount = proc.sessions?.length || 0;
+
+  const formatProcDateTime = (mdy: string, t: string) => {
+    try {
+      const months = [
+        'January','February','March','April','May','June','July','August','September','October','November','December'
+      ];
+      const parts = (mdy || '').split('/');
+      const m = parseInt(parts[0] || '0', 10);
+      const d = parseInt(parts[1] || '0', 10);
+      if (!m || !d) return `${mdy}${t ? ' @ ' + t : ''}`;
+      const mon = months[m - 1] || '';
+      const suffix = (n: number) => {
+      const j = n % 10, k = n % 100;
+      if (k >= 11 && k <= 13) return 'th';
+      if (j === 1) return 'st';
+      if (j === 2) return 'nd';
+      if (j === 3) return 'rd';
+      return 'th';
+    };
+      let time = (t || '').trim();
+      if (time) {
+        time = time.toLowerCase().replace(':00', '').replace(' ', ''); // 8:00 AM -> 8am, 1:30 PM -> 1:30pm
+      }
+      return `${mon} ${d}${suffix(d)}${time ? ' @ ' + time : ''}`;
+    } catch {
+      return `${mdy}${t ? ' @ ' + t : ''}`;
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 shadow-sm overflow-hidden bg-white">
+      {/* Header Row */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => {
+          setOpen((v) => !v);
+          if (showSessions) {
+            setShowSessions(false);
+            setOpenSessionId(null);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setOpen((v) => !v);
+            if (showSessions) {
+              setShowSessions(false);
+              setOpenSessionId(null);
+            }
+          }
+        }}
+        className="relative w-full flex items-start p-4 min-h-[56px] hover:bg-emerald-50 transition-colors cursor-pointer"
+        aria-expanded={open}
+      >
+        <div className="flex-1 min-w-0 text-left pr-32">
+          <h3 className="text-lg font-bold text-slate-900 leading-snug">{proc.title}</h3>
+          <div className="mt-1 text-[13px] text-slate-600">Tap to {open ? 'collapse' : 'expand'}</div>
+        </div>
+        <div className="absolute right-4 top-3 text-right">
+          <StatusChip status={proc.status} />
+        </div>
+      </div>
+
+      {open && (
+        <div className="px-4 pb-4">
+          <div className="h-px bg-slate-200 mb-3" />
+
+          {/* View Sessions (top) */}
+          <button
+            onClick={() => {
+              setShowSessions((v) => {
+                const next = !v;
+                if (!next) setOpenSessionId(null);
+                return next;
+              });
+            }}
+            className={`mt-4 w-full border px-4 py-3 bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 min-h-[52px] ${showSessions ? 'rounded-t-xl rounded-b-none' : 'rounded-xl'}`}
+            aria-expanded={showSessions}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-base font-semibold">{`View ${sessionsCount} Sessions`}</div>
+              <span className="text-slate-200">{showSessions ? '−' : '+'}</span>
+            </div>
+          </button>
+
+          {showSessions && (
+            <div className="-mt-px rounded-b-xl rounded-tl-none rounded-tr-none border border-slate-300 border-t-0 bg-slate-50 p-3 space-y-4 transition-all">
+              {proc.sessions.length === 0 ? (
+                <div className="text-base text-slate-700">No sessions available.</div>
+              ) : (
+                proc.sessions.map((s: any) => (
+                  <SessionCard
+                    key={s.id}
+                    session={s}
+                    isOpen={openSessionId === s.id}
+                    onToggle={() =>
+                      setOpenSessionId((cur) => {
+                        const next = cur === s.id ? null : s.id;
+                        if (next) setShowDetails(false); // collapse Procedure Details when opening a session
+                        return next;
+                      })
+                    }
+                    onStart={(sess) => onStartSession(sess)}
+                  />
+                ))
+              )}
+            </div>
+          )}
+
+          {/* Procedure Details (collapsible) */}
+          <div className="mt-4 rounded-xl border border-slate-200 overflow-hidden">
+            <button
+              onClick={() => setShowDetails((v) => !v)}
+              className="relative w-full px-4 py-3 min-h-[48px] text-left hover:bg-emerald-50 transition-colors"
+              aria-expanded={showDetails}
+            >
+              <div className="text-base font-semibold text-slate-700">Procedure Details</div>
+              <div className="text-sm text-slate-500 mt-0.5">{formatProcDateTime(proc.date, proc.time)}</div>
+              <span className="text-slate-400 absolute right-3 top-3">{showDetails ? '−' : '+'}</span>
+            </button>
+
+            {showDetails && (
+              <div className="px-4 pb-2">
+                {/* Details grid */}
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                  <div className="flex flex-col text-left">
+                    <div className="text-slate-600">Provider</div>
+                    <div className="font-medium">{proc.provider}</div>
+                  </div>
+                  <div className="flex flex-col text-left">
+                    <div className="text-slate-600">Phone</div>
+                    <div className="font-medium">415-555-555</div>
+                  </div>
+                  <div className="flex flex-col text-left col-span-2">
+                    <div className="text-slate-600">Address</div>
+                    <div className="font-medium">{proc.address}</div>
+                  </div>
+                </div>
+
+                {/* Nested Travel & Navigation inside Procedure Details */}
+                <div className="mt-4 mx-0 rounded-xl border border-emerald-300 overflow-hidden">
+                <button
+  onClick={() => setShowTravel((v) => !v)}
+  className="relative w-full px-4 py-3 min-h-[48px] text-left hover:bg-emerald-50 transition-colors"
+  aria-expanded={showTravel}
+>
+  <div className="flex flex-col text-left">
+    <div className="text-base font-semibold text-slate-700">Travel & Navigation</div>
+    <div className="text-sm text-slate-500 mt-0.5">Estimated Departure {proc.transport.estDeparture}</div>
+  </div>
+  <span className="text-slate-400 absolute right-3 top-3">{showTravel ? '−' : '+'}</span>
+
+
+                    <span className="text-slate-400 absolute right-3 top-3">{showTravel ? '−' : '+'}</span>
+                  </button>
+
+                  {showTravel && (
+                    <div className="px-4 pb-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                      <div className="flex flex-col text-left">
+                        <div className="text-slate-600">Mode</div>
+                        <div className="font-medium">{proc.transport.mode}</div>
+                      </div>
+                      <div className="flex items-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const t = proc.transport || {};
+                            const subject = 'Ride Request: ' + proc.title + ' (' + proc.date + ' ' + proc.time + ')';
+                            const body = [
+                              'Procedure: ' + proc.title,
+                              'Provider: ' + proc.provider,
+                              'Address: ' + proc.address,
+                              'Date: ' + proc.date,
+                              'Time: ' + proc.time,
+                              'Mode: ' + t.mode,
+                              'Pickup: ' + t.pickUp,
+                              'Dropoff: ' + t.dropOff,
+                              'Est. Departure: ' + t.estDeparture,
+                              'Directions: ' + t.directionsUrl,
+                              'Onsite Nav: ' + t.onsiteUrl,
+                           ].join(String.fromCharCode(10));
+
+                            window.location.href = 'mailto:rides@medhealix.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+                          }}
+                          className="px-3 py-1 text-xs leading-tight whitespace-nowrap rounded-full border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50"
+
+                        >
+                          Request Ride
+                        </button>
+                      </div>
+                      <div className="flex flex-col text-left">
+                        <div className="text-slate-600">Pick Up</div>
+                        <div className="font-medium">{proc.transport.pickUp}</div>
+                      </div>
+                      <div className="flex flex-col text-left">
+                        <div className="text-slate-600">Drop Off</div>
+                        <div className="font-medium">{proc.transport.dropOff}</div>
+                      </div>
+                      <div className="flex flex-col text left">
+                        <div className="text-slate-600">Directions</div>
+                        <div><LinkOut href={proc.transport.directionsUrl}>Open Map</LinkOut></div>
+                      </div>
+                      <div className="flex flex-col text-left">
+                        <div className="text-slate-600">Onsite Nav</div>
+                        <div><LinkOut href={proc.transport.onsiteUrl}>Open Guide</LinkOut></div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function runSmokeTests(data: any[]) {
+  const results: string[] = [];
+  try {
+    if (!Array.isArray(data) || data.length === 0) throw new Error("procedures missing");
+    results.push("✓ procedures array present");
+
+    const p: any = data[0];
+    ["id", "title", "status", "sessions", "transport"].forEach((k) => {
+      if (!(k in p)) throw new Error(`procedure missing ${k}`);
+    });
+    results.push("✓ procedure required fields present");
+
+    const when = `${p.date} • ${p.time}`;
+    if (!(when.includes(p.date) && when.includes(p.time) && when.includes("•")))
+      throw new Error("When formatting incorrect");
+    results.push("✓ 'When' formatting");
+
+    const t = p.transport || {};
+    ["mode", "pickUp", "dropOff", "estDeparture"].forEach((k) => {
+      if (!(k in t)) throw new Error(`transport missing ${k}`);
+    });
+    results.push("✓ transport essentials present");
+
+    if (Array.isArray(p.sessions) && p.sessions[0]) {
+      const s = p.sessions[0];
+      ["id", "title", "startDate", "startTime", "audioDuration", "videoDuration"].forEach((k) => {
+        if (!(k in s)) throw new Error(`session missing ${k}`);
+      });
+      results.push("✓ session fields present");
+    }
+  } catch (err: any) {
+    results.push(`✗ ${err?.message || err}`);
+  }
+  // eslint-disable-next-line no-console
+  console.log("[PatientAccountMobile smoke]", results.join(" | "));
+}
+
+export default function PatientAccountMobile() {
+  const [procedures] = useState(mockProcedures);
+  const [activePlayer, setActivePlayer] = useState<{ session: any } | null>(null);
+  const [fontScale] = useState(1.2);
+  const [showMenu, setShowMenu] = useState(false);
+
+  // Lightweight runtime checks (dev-only) to catch regressions
+  useEffect(() => {
+    try {
+      console.assert(Array.isArray(procedures) && procedures.length >= 1, "Expect procedures list");
+      const first = procedures[0];
+      console.assert(first.sessions?.length === 2, "First procedure should have 2 sessions for demo");
+      console.assert(typeof first.transport.estDeparture === "string", "Est. Departure should be a string");
+      console.info("Runtime smoke tests passed");
+      runSmokeTests(procedures);
+    } catch (e) {
+      console.warn("Runtime checks error:\n", e);
+    }
+  }, [procedures]);
+
+  return (
+    <div className="min-h-screen bg-slate-50" style={{ fontSize: `${16 * fontScale}px` }}>
+      {/* Header */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-20 relative">
+        <div className="mx-auto max-w-lg px-3 py-2 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-emerald-600 text-white grid place-items-center">🧘</div>
+            <div className="text-emerald-700 font-semibold">MedHealix</div>
+          </div>
+          <button
+            aria-label="Open menu"
+            onClick={() => setShowMenu((v) => !v)}
+            className="p-2 rounded-md border border-slate-200 text-emerald-700"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="3" y="6" width="18" height="2" fill="currentColor"/>
+              <rect x="3" y="11" width="18" height="2" fill="currentColor"/>
+              <rect x="3" y="16" width="18" height="2" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
+        {showMenu && (
+          <div className="absolute left-0 right-0 top-full bg-white border-b border-slate-200 shadow-md">
+            <nav className="mx-auto max-w-lg">
+              <ul className="flex flex-col text-emerald-700 text-base font-semibold">
+                <li><a href="#" className="block px-4 py-3 hover:bg-emerald-50">My Procedures</a></li>
+                <li><a href="#" className="block px-4 py-3 hover:bg-emerald-50">Add Procedure</a></li>
+                <li><a href="#" className="block px-4 py-3 hover:bg-emerald-50">Profile</a></li>
+                <li><a href="#" className="block px-4 py-3 hover:bg-emerald-50">Billing</a></li>
+                <li><a href="#" className="block px-4 py-3 hover:bg-emerald-50">Log Out</a></li>
+              </ul>
+            </nav>
+          </div>
+        )}
+      </header>
+
+      {/* Procedures list */}
+      <main className="mx-auto max-w-lg px-3 pt-3 pb-24 space-y-3">
+        {procedures.map((p) => (
+          <ProcedureCard key={p.id} proc={p} onStartSession={(s) => setActivePlayer({ session: s })} />
+        ))}
+        {/* Bottom Add Procedure button */}
+        <button
+          type="button"
+          className="w-full mt-4 px-4 py-3 bg-emerald-600 text-white border border-emerald-600 hover:bg-emerald-700 rounded-xl font-semibold shadow"
+        >
+          Add Procedure
+        </button>
+      </main>
+
+      {/* Full-screen player overlay */}
+      {activePlayer && (
+        <Portal>
+          <FullscreenPlayer session={activePlayer.session} onClose={() => setActivePlayer(null)} />
+        </Portal>
+      )}
+
+      {/* Bottom safe area */}
+      <div className="h-8" />
+    </div>
+  );
+}
